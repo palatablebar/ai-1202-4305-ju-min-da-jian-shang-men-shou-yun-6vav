@@ -34,6 +34,25 @@
 
 查询也接受 ` 楼层=值`，可直接提供 `floor`。同一字段在两处给值时必须一致。
 
+### 片区配额与让档
+
+查询可携带可选的 `area_quota`，让调度员在备选时窗里为邻区保住靠前位置：
+
+```json
+"area_quota": {
+  "front_slots": 3,
+  "areas": {"north": 2, "south": 2},
+  "resident_wait_limit_sec": 1920
+}
+```
+
+* `front_slots`（1–20）是参与配额裁决的前排席位数量；`areas` 给出各片区配额，配额之和不得小于 `front_slots`，否则返回 `QUOTA_SMALLER_THAN_FRONT_SLOTS`。
+* 第一阶段按完工时间的自然名次占席，每个片区最多占用自己的配额，因此配额本身即为邻区保留靠前位置；被挤到前排之外的本片区班次在回执中标 `YIELDED_FRONT_SLOT`，并在 `yielded_to` 写清拿到该位置的班次。
+* 片区配额用不满时不留空：前排仍有空位且有余量片区时，配额已尽片区的班次标 `BORROWED_FRONT_SLOT`，`borrowed_from` 写清借出片区；没有班次能补位的席位计入 `vacant_slots`。
+* 提供 `resident_wait_limit_sec` 时，完工时间超出请求时点加上限的班次标 `OMITTED_OVER_WAIT_LIMIT`，不占名额、不计入车辆承诺，排在可承诺班次之后。
+* 回执顶层的 `area_quota` 汇总 `quotas`、`used`、`lent`、`vacant_slots`、`over_wait_limit` 与逐班次 `dispositions`；每个受影响的 `rows` 条目也带自己的 `area_quota` 去向。未携带 `area_quota` 的请求保持旧回执结构。
+* 封车（block 事件）或车表改版发布后，失效车次退出召回；用相同请求键重查原单时，回执就地改判，`/api/state` 的调度汇总（含 `area_quota` 借出、让档与超时统计）随最新回执一起更新。
+
 ## 写入和发布
 
 | 路由 | 关键字段 | 处理 |

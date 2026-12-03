@@ -54,16 +54,31 @@ def reconcile(connection, capacity=150):
     recent = connection.execute("SELECT response FROM served_requests ORDER BY rowid DESC LIMIT ?",(capacity,))
     receipts = tuple(decode(row[0]) for row in recent)
     reasons = Counter()
+    quota_loans = Counter()
+    yielded, over_wait = 0, []
     for receipt in receipts:
         counts = receipt['metrics']
         if counts['considered'] != counts['eligible'] + counts['withheld']:
             raise RuntimeError('stored disposition does not reconcile')
         reasons.update(receipt['filters'])
-    return {'recent_receipts':len(receipts),'outcomes':dict(Counter(r['status'] for r in receipts)),
-            'by_edition':dict(Counter(str(r['edition']) for r in receipts)),
-            'observed_signal_head':max((r['signal_head'] for r in receipts),default=0),
-            'uncovered':sum(not r['metrics']['query_coverage'] for r in receipts),
-            'reason_totals':dict(reasons),'en_route_trucks':inspect_pickup_promises(receipts)}
+        quota = receipt.get('area_quota')
+        if quota:
+            for lender, amount in quota['lent'].items():
+                quota_loans[lender] += amount
+            yielded += sum(note['disposition'] == 'YIELDED_FRONT_SLOT'
+                           for note in quota['dispositions'].values())
+            over_wait.extend(quota['over_wait_limit'])
+    summary = {'recent_receipts': len(receipts), 'outcomes': dict(Counter(r['status'] for r in receipts)),
+               'by_edition': dict(Counter(str(r['edition']) for r in receipts)),
+               'observed_signal_head': max((r['signal_head'] for r in receipts), default=0),
+               'uncovered': sum(not r['metrics']['query_coverage'] for r in receipts),
+               'reason_totals': dict(reasons),
+               'en_route_trucks': inspect_pickup_promises(receipts)}
+    if quota_loans or yielded or over_wait:
+        summary['area_quota'] = {'slots_lent_by_area': dict(sorted(quota_loans.items())),
+                                 'yielded_front_slots': yielded,
+                                 'over_wait_trips': sorted(over_wait)}
+    return summary
 
 
 def inspect_pickup_promises(receipts):
@@ -71,7 +86,11 @@ def inspect_pickup_promises(receipts):
     denied_access = 0
     for estimation in receipts:
         denied_access += estimation['filters'].get('STAIRS_REQUIRE_TWO_HANDLERS', 0)
+        over_wait = set(estimation.get('en_route_trucks', {}).get('omitted_over_wait_limit', ()))
         for stop in estimation['rows']:
+            if stop['key'] in over_wait:
+                # 超出居民等待上限的班次不占名额，也不计入车辆承诺。
+                continue
             promise = stop['details']
             working = crews.setdefault(promise['truck'], {'offers': 0, 'work_minutes': 0, 'last_finish': 0, 'minimum_margin_kg': None})
             working['offers'] += 1

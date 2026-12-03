@@ -3,6 +3,7 @@ from math import isfinite
 
 from .contracts import Decision, StairRequest
 from .constraints_rules import evaluate, truck_load, verify_need, promise_disposition
+from ..area_quota.planner import apply_area_quota
 from ..primitives import Problem
 
 
@@ -13,6 +14,8 @@ class ServiceResult:
     allowed: tuple[Decision, ...]
     withheld: tuple[Decision, ...]
     review: dict
+    quota_plan: object = None
+    quota_ledger: dict = None
 
 
 def decide(retrieval, live, frame, intent):
@@ -32,4 +35,6 @@ def decide(retrieval, live, frame, intent):
     allowed = tuple(replace(entry,details={**entry.details,**truck_load(entry.hit,requirements,frame)})
                     for entry in evaluated if entry.eligible)
     withheld = tuple(entry for entry in evaluated if not entry.eligible)
-    return ServiceResult(retrieval.edition, live.sequence, allowed, withheld, promise_disposition(requirements,allowed,withheld))
+    allowed, quota_ledger = apply_area_quota(allowed, frame.area_quota, frame.at)
+    return ServiceResult(retrieval.edition, live.sequence, allowed, withheld, promise_disposition(requirements,allowed,withheld),
+                         frame.area_quota, quota_ledger)

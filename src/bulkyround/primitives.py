@@ -150,6 +150,7 @@ class RequestFrame:
     size: int
     facts: dict
     follows: str | None
+    area_quota: object = None
 
     @classmethod
     def read(cls, message, actor):

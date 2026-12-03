@@ -20,7 +20,7 @@ PYTHONPATH=src python3 -m bulkyround bootstrap
 PYTHONPATH=src python3 -m bulkyround status
 ```
 
-`bootstrap` 把随附数据写入空台账。`find-pickup --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。
+`bootstrap` 把随附数据写入空台账。`find-pickup --input 文件` 读取一条 JSON 查询，`import`、`publish`、`rollback`、`signal` 接受同样的输入方式。`--input -` 从标准输入读取。请求结构见 [接口与数据说明](docs/SPEC.md)。查询可携带 `area_quota` 在前排名额内做片区配额与让档裁决，回执逐行写清让档/借出/超时去向。
 
 ## 启动服务
 

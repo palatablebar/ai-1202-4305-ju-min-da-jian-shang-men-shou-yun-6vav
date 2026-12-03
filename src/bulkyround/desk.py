@@ -5,9 +5,11 @@ from .service_radius import service as finder
 from .lift_constraints import service as review
 from .street_closures import service as signals
 from .pickup_offer import service as results
+from .area_quota.planner import QuotaPlan
 from .domain import MARKET, FIELD_RULES
 from .primitives import Principal, Problem, RequestFrame, integer, key, moment, record, vector
 from .store import Store
+from dataclasses import replace
 
 
 class QuerySession:
@@ -18,7 +20,11 @@ class QuerySession:
         self.owner = f'{identity.market}:{identity.role}:{identity.name}'
 
     def answer(self, raw):
-        request = RequestFrame.read(record(raw,'query'),self.reader)
+        payload = record(raw, 'query')
+        request = RequestFrame.read(payload, self.reader)
+        quota = QuotaPlan.read(payload.get('area_quota'))
+        if quota is not None:
+            request = replace(request, area_quota=quota)
         origin = request.follows
         if origin and self.reader.name == 'anonymous':
             raise Problem('CONVERSATION_REQUIRES_IDENTITY',status=401)
